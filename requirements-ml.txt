@@ -1,0 +1,15 @@
+# Dependency untuk NER asli (model BERT-CRF milik tim).
+#
+# Pakai bersama `requirements.txt`:
+#   pip install -r requirements-ml.txt
+#
+# `torch` memakai wheel CPU dari index resmi PyTorch supaya image/Docker
+# tidak menarik paket CUDA (±2-3 GB).
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+-r requirements.txt
+
+# Di-pin ke versi yang sudah teruji pada suite test dan uji inferensi
+# terhadap checkpoint BERT-CRF (label BIO + CRF decode).
+transformers==5.20.2
+torch==2.14.1+cpu

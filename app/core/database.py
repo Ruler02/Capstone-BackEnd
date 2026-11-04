@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import get_settings
+from app.core.config import normalisasi_database_url
 
 
 class Base(DeclarativeBase):
@@ -15,9 +16,10 @@ class Base(DeclarativeBase):
 def _build_engine():
     settings = get_settings()
     kwargs = {"pool_pre_ping": True}
-    if settings.database_url.startswith("sqlite"):
+    url = normalisasi_database_url(settings.database_url)
+    if url.startswith("sqlite"):
         kwargs = {"connect_args": {"check_same_thread": False}}
-    return create_engine(settings.database_url, **kwargs)
+    return create_engine(url, **kwargs)
 
 
 engine = _build_engine()

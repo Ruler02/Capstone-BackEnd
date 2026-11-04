@@ -1,5 +1,9 @@
 """Endpoint publik: lapor cepat, cek status, dan peta kejadian."""
 
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
 from app.models.laporan import Laporan
 
 
@@ -91,3 +95,75 @@ def test_map_contains_only_verified_reports(client, db_session):
     points = client.get("/api/v1/public/map/incidents").json()
     ids = {p["id_laporan"] for p in points}
     assert ids == {"LPR-MAPVER1"}
+
+
+def _buat_laporan_berlokasi(db_session, id_laporan, tanggal_lapor):
+    """Laporan terverifikasi dengan titik lokasi, untuk menguji filter periode."""
+    from app.models.entitas import EntitasNer
+
+    db_session.add(
+        Laporan(
+            id_laporan=id_laporan,
+            sumber_input="teks",
+            konten_teks="x",
+            status_verifikasi="terverifikasi",
+            tanggal_lapor=tanggal_lapor,
+        )
+    )
+    db_session.add(
+        EntitasNer(
+            id_laporan=id_laporan,
+            jenis_entitas="Location",
+            nilai_teks="Surabaya",
+            latitude=-7.25,
+            longitude=112.75,
+        )
+    )
+    db_session.commit()
+
+
+def test_map_period_filter_returns_only_reports_in_selected_period(
+    client, db_session
+):
+    """Filter periode peta harus benar-benar membatasi laporan yang tampil."""
+    # Kolom `tanggal_lapor` disimpan sebagai UTC-naive, jadi nilai uji juga
+    # harus UTC-naive. Memakai `datetime.now()` (lokal) membuat hasil test
+    # bergantung jam mesin: WIB >= 17:00 memindahkan "hari ini" ke besok UTC.
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    hari_ini = now
+    # 40 hari selalu jatuh di bulan sebelumnya, jauh dari batas bulan berjalan.
+    luar_bulan = now - timedelta(days=40)
+
+    _buat_laporan_berlokasi(db_session, "LPR-PERHARI1", hari_ini)
+    _buat_laporan_berlokasi(db_session, "LPR-PERBULAN1", luar_bulan)
+
+    hari_ini_ids = {
+        p["id_laporan"]
+        for p in client.get("/api/v1/public/map/incidents?periode=hari_ini").json()
+    }
+    assert hari_ini_ids == {"LPR-PERHARI1"}
+
+    # "Bulan Ini" berarti bulan kalender berjalan, jadi laporan hari
+    # kemarin (masih di bulan lalu) tidak ikut tampil.
+    bulan_ini_ids = {
+        p["id_laporan"]
+        for p in client.get("/api/v1/public/map/incidents?periode=bulan_ini").json()
+    }
+    assert bulan_ini_ids == {"LPR-PERHARI1"}
+
+    semua_ids = {
+        p["id_laporan"]
+        for p in client.get("/api/v1/public/map/incidents?periode=semua").json()
+    }
+    assert semua_ids == {"LPR-PERHARI1", "LPR-PERBULAN1"}
+
+
+def test_map_unknown_period_falls_back_to_all(client, db_session):
+    """Periode yang tidak dikenal tidak boleh menyembunyikan semua data."""
+    _buat_laporan_berlokasi(db_session, "LPR-PERJEFALL", datetime.now(timezone.utc).replace(tzinfo=None))
+
+    ids = {
+        p["id_laporan"]
+        for p in client.get("/api/v1/public/map/incidents?periode=entah").json()
+    }
+    assert ids == {"LPR-PERJEFALL"}
