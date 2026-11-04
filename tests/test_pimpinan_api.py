@@ -79,7 +79,9 @@ def test_progress_shows_units_and_field_history(client, db_session, admin_user):
     )
     db_session.add(case)
     db_session.flush()
-    task = Penugasan(id_kasus=case.id_kasus, id_pimpinan=pimpinan.id_user, instruksi="Cek lokasi")
+    task = Penugasan(
+        id_kasus=case.id_kasus, id_pimpinan=pimpinan.id_user, instruksi="Cek lokasi"
+    )
     db_session.add(task)
     db_session.flush()
     db_session.add(
@@ -110,3 +112,85 @@ def test_progress_shows_units_and_field_history(client, db_session, admin_user):
 
 def test_pimpinan_endpoints_forbidden_for_admin(client, admin_headers):
     assert client.get("/api/v1/pimpinan/dashboard", headers=admin_headers).status_code == 403
+
+
+def test_dashboard_period_filter_limits_cases_and_recent_reports(
+    client, db_session, admin_user
+):
+    """Query periode pada dashboard membatasi data ke tanggal kalender terkait."""
+    from datetime import timedelta
+
+    from tests.conftest import create_user
+
+    pimpinan = create_user(db_session, "pimpinan", "pimpinan-period@sigap.id")
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    current_report = Laporan(
+        id_laporan="LPR-PERIOD01",
+        sumber_input="teks",
+        konten_teks="Banjir di Surabaya",
+        status_verifikasi="terverifikasi",
+        status_proses="selesai",
+        tanggal_lapor=now,
+    )
+    old_report = Laporan(
+        id_laporan="LPR-PERIOD02",
+        sumber_input="teks",
+        konten_teks="Gempa di Malang",
+        status_verifikasi="terverifikasi",
+        status_proses="selesai",
+        tanggal_lapor=now - timedelta(days=40),
+    )
+    db_session.add_all([current_report, old_report])
+    db_session.flush()
+    db_session.add_all(
+        [
+            Kasus(
+                id_laporan=current_report.id_laporan,
+                tingkat_urgensi="tinggi",
+                id_admin_eskalasi=admin_user.id_user,
+                status_kasus="assigned",
+                tanggal_eskalasi=now,
+            ),
+            Kasus(
+                id_laporan=old_report.id_laporan,
+                tingkat_urgensi="sedang",
+                id_admin_eskalasi=admin_user.id_user,
+                status_kasus="assigned",
+                tanggal_eskalasi=now - timedelta(days=40),
+            ),
+        ]
+    )
+    db_session.add_all(
+        [
+            EntitasNer(
+                id_laporan=current_report.id_laporan,
+                jenis_entitas="Location",
+                nilai_teks="Surabaya",
+                latitude=-7.25,
+                longitude=112.75,
+            ),
+            EntitasNer(
+                id_laporan=old_report.id_laporan,
+                jenis_entitas="Location",
+                nilai_teks="Malang",
+                latitude=-7.98,
+                longitude=112.63,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(
+        "/api/v1/pimpinan/dashboard?periode=bulan_ini",
+        headers=auth_header(client, pimpinan.email),
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_kejadian"] == 1
+    assert {item["id_laporan"] for item in body["kasus_terkini"]} == {
+        "LPR-PERIOD01"
+    }
+    assert {item["id_laporan"] for item in body["laporan_terkini"]} == {
+        "LPR-PERIOD01"
+    }

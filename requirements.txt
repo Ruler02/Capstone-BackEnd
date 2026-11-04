@@ -1,25 +1,26 @@
-# Index tambahan: hanya untuk torch. PyPI default menarik paket CUDA
-# (±2-3 GB) yang membuat image Hugging Face Spaces melebihi batas build.
-# Versi "+cpu" hanya cocok dengan wheel dari index ini, jadi instalasi
-# tetap paket CPU tanpa tergantung konfigurasi mesin lokal.
---extra-index-url https://download.pytorch.org/whl/cpu
+# Dependency runtime produksi (backend).
+#
+# Sengaja TIDAK memuat torch/transformers: deploy Vercel memakai backend fake
+# (ASR/NER/GEOCODER), sehingga bundle tetap di bawah batas 500 MB Vercel.
+# Untuk NER sungguhan (BERT-CRF), pasang `requirements-ml.txt`.
+#
+# torch hanya dibutuhkan di environment yang menjalankan model, bukan saat
+# import modul: `app/services/ner_bert_crf.py` meng-import torch di dalam
+# fungsi, sehingga aplikasi tetap start tanpa torch terpasang.
+#
+# Versi di-pin mengikuti paket yang sudah terpasang dan teruji pada suite test.
 
-fastapi>=0.115
-uvicorn[standard]>=0.30
-sqlalchemy>=2.0
-pydantic>=2.8
-pydantic-settings>=2.4
-pyjwt>=2.9
-passlib[bcrypt]>=1.7,<1.8
-bcrypt>=4.0,<4.1
-python-multipart>=0.0.9
-httpx>=0.27
-psycopg[binary]>=3.2
-boto3>=1.34
-pytest>=8.3
-alembic>=1.13
-
-# Di-pin ke versi yang sudah teruji pada suite 47 test dan uji inferensi
-# terhadap checkpoint BERT-CRF (label BIO + CRF decode).
-transformers==5.20.2
-torch==2.14.1+cpu
+fastapi==0.142.2
+uvicorn[standard]==0.54.0
+sqlalchemy==2.1.3
+pydantic==2.13.5
+pydantic-settings==2.15.0
+pyjwt==2.15.1
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
+python-multipart==0.0.32
+httpx==0.28.1
+psycopg[binary]==3.3.6
+boto3==1.43.114
+alembic==1.20.0
+tzdata==2026.5

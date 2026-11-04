@@ -1,0 +1,23 @@
+# Berkas yang TIDAK boleh ikut ter-bundle ke Vercel.
+#
+# Checkpoint NER ±506 MB membuat bundle melebihi batas 500 MB Vercel.
+# Model ini milik repo dan dipakai untuk Docker/Render, bukan untuk demo
+# Vercel dengan NER_BACKEND=fake.
+
+Model-20261025T155233Z-1-001/
+Model-*.zip
+*.pt
+*.bin
+*.safetensors
+
+# Berkas pengembangan
+tests/
+docs/
+.pytest_cache/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+.env
+.env.*
+media/

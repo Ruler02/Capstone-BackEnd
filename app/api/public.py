@@ -19,6 +19,7 @@ from app.models.entitas import EntitasNer
 from app.models.laporan import Laporan
 from app.schemas.laporan import MapPoint, ReportAccepted, ReportDetail, ReportStatus
 from app.services.id import generate_report_id
+from app.services.period import awal_periode_utc_naive
 from app.services.pipeline import run_pipeline
 from app.services.storage import build_storage
 
@@ -127,8 +128,13 @@ def report_detail(id_laporan: str, db: Session = Depends(get_db)) -> ReportDetai
 
 
 @router.get("/map/incidents", response_model=list[MapPoint])
-def map_incidents(db: Session = Depends(get_db)) -> list[MapPoint]:
-    rows = db.execute(
+def map_incidents(
+    periode: str = "semua",
+    db: Session = Depends(get_db),
+) -> list[MapPoint]:
+    period_start = awal_periode_utc_naive(periode)
+
+    query = (
         select(EntitasNer, Laporan)
         .options(selectinload(Laporan.entitas), selectinload(Laporan.kasus))
         .join(Laporan, EntitasNer.id_laporan == Laporan.id_laporan)
@@ -137,7 +143,11 @@ def map_incidents(db: Session = Depends(get_db)) -> list[MapPoint]:
             EntitasNer.latitude.is_not(None),
             Laporan.status_verifikasi == "terverifikasi",
         )
-    ).all()
+    )
+    if period_start is not None:
+        query = query.where(Laporan.tanggal_lapor >= period_start)
+
+    rows = db.execute(query).all()
 
     points = []
     for entity, laporan in rows:

@@ -22,6 +22,7 @@ from app.schemas.pimpinan import (
     TaskProgress,
     UnitProgress,
 )
+from app.services.period import awal_periode_utc_naive
 from app.services.summary import bencana_dan_lokasi
 
 router = APIRouter(prefix="/api/v1/pimpinan", tags=["pimpinan"])
@@ -38,12 +39,24 @@ else:
 
 
 @router.get("/dashboard", response_model=DashboardStats, dependencies=[pimpinan_only])
-def dashboard(db: Session = Depends(get_db)) -> DashboardStats:
-    total_cases = db.scalar(select(func.count(Kasus.id_kasus))) or 0
+def dashboard(
+    periode: str = "semua",
+    db: Session = Depends(get_db),
+) -> DashboardStats:
+    period_start = awal_periode_utc_naive(periode)
+    case_query = select(Kasus)
+    report_query = select(Laporan)
+    if period_start is not None:
+        case_query = case_query.where(Kasus.tanggal_eskalasi >= period_start)
+        report_query = report_query.where(Laporan.tanggal_lapor >= period_start)
+
+    total_cases = db.scalar(
+        select(func.count()).select_from(case_query.subquery())
+    ) or 0
     handled = (
         db.scalar(
-            select(func.count(Kasus.id_kasus)).where(
-                Kasus.status_kasus.in_(HANDLED_STATUSES)
+            select(func.count()).select_from(
+                case_query.where(Kasus.status_kasus.in_(HANDLED_STATUSES)).subquery()
             )
         )
         or 0
@@ -66,12 +79,15 @@ def dashboard(db: Session = Depends(get_db)) -> DashboardStats:
     ).all()
 
     reports = db.scalars(
-        select(Laporan).options(selectinload(Laporan.entitas)).limit(6)
+        report_query.options(selectinload(Laporan.entitas))
+        .order_by(Laporan.tanggal_lapor.desc())
+        .limit(6)
     ).all()
     cases = (
         db.scalars(
-            select(Kasus)
-            .options(selectinload(Kasus.laporan).selectinload(Laporan.entitas))
+            case_query.options(
+                selectinload(Kasus.laporan).selectinload(Laporan.entitas)
+            )
             .order_by(Kasus.tanggal_eskalasi.desc())
             .limit(6)
         )

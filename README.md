@@ -39,7 +39,7 @@ Gunakan Python 3.11+ (disarankan Python 3.13 stabil), bukan Python beta.
 ```bash
 py -3.13 -m venv .venv
 .venv\\Scripts\\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 copy .env.example .env
 .venv\\Scripts\\python.exe -m alembic upgrade head
 .venv\\Scripts\\python.exe -m app.seed
@@ -47,6 +47,14 @@ copy .env.example .env
 ```
 
 Buka dokumentasi interaktif di `http://localhost:8000/docs`.
+
+Tiga berkas requirements refurbished:
+
+| Berkas | Isi | Dipakai di |
+|---|---|---|
+| `requirements.txt` | runtime ringan (tanpa torch) | produksi: Vercel, Render, Docker |
+| `requirements-ml.txt` | + torch + transformers | environment yang menjalankan NER asli |
+| `requirements-dev.txt` | + pytest | development & test |
 
 Akun demo (semua password: `ubah-password-ini`):
 
@@ -132,30 +140,64 @@ Semua endpoint selain health check memakai prefix `/api/v1`.
 
 Test memakai SQLite in-memory dan fake ASR/NER/geocoder/notifier, sehingga tidak membutuhkan API key, GPU, atau layanan eksternal. State machine diuji untuk mencegah eskalasi ganda, akses lintas-unit, transisi status ilegal, dan penutupan tanpa bukti.
 
-## Deploy (Neon + Cloudflare R2 + Hugging Face Spaces + Cloudflare Pages)
+## Deploy (Neon + Cloudflare R2 + Vercel/Render + Cloudflare Pages)
 
-1. Buat database Neon, ambil connection string **pooled** dengan
-   `postgresql+psycopg://...` dan `sslmode=require`. Migrasi sudah
-   dijalankan ke Neon.
-2. Buat bucket R2 `sigap-media` + API token Object Read & Write.
-3. Buat **Hugging Face Space** bertipe **Docker** dari repository ini;
-   `README.md` sudah punya frontmatter `sdk: docker` dan `app_port: 7860`.
-4. Isi Space **Secrets**: `DATABASE_URL`, `SECRET_KEY`, `ALLOWED_ORIGINS`,
-   `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`.
-   Isi Space **Variables**: `NER_BACKEND=transformers`,
-   `NER_MODEL_PATH=/srv/app/Model-20261025T155233Z-1-001/Model`,
-   `STORAGE_BACKEND=r2`, `R2_BUCKET=sigap-media`, `ASR_BACKEND=fake`,
-   `APP_ENV=production`.
-5. `alembic upgrade head` dijalankan saat container start sebelum Uvicorn.
-6. Arahkan frontend Pages ke `https://<space-url>.hf.space/api/v1` lewat
-   `VITE_API_URL`, dan masukkan URL Pages itu ke `ALLOWED_ORIGINS`.
+### Opsi A — Vercel (demo cepat, backend fake)
 
-Checkpoint model ±484 MB **tidak** ikut GitHub (`.gitignore`), tetapi
-wajib ada di repository Space karena `Dockerfile` melakukan `COPY` folder
-model. Push model lewat git-lfs; tanpa itu build Space gagal.
+1. Database Neon sudah ada. Pakai **pooled connection string** dengan
+   `postgresql+psycopg://` (driver psycopg3) dan `sslmode=require`.
+2. Repo ini sudah siap Vercel: entrypoint di `api/index.py`, config di
+   `vercel.json`, dan `.vercelignore` mengecualikan checkpoint NER 506 MB.
+3. Di dashboard Vercel: **Add New → Project → import repo**, preset
+   **FastAPI**, biarkan Root Directory `.` dan build command default.
+4. Isi environment variables ( Production + Preview ):
 
-Disk container bersifat ephemeral. Untuk demo lokal gunakan
-`STORAGE_BACKEND=local`; untuk deployment gunakan `STORAGE_BACKEND=r2`.
+   | Key | Value |
+   |---|---|
+   | `DATABASE_URL` | Neon pooled, `postgresql+psycopg://...?sslmode=require` |
+   | `SECRET_KEY` | string acak minimal 32 karakter |
+   | `APP_ENV` | `production` |
+   | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` |
+   | `ASR_BACKEND` / `NER_BACKEND` / `GEOCODER_BACKEND` | `fake` |
+   | `WHATSAPP_PROVIDER` | `log` |
+   | `STORAGE_BACKEND` | `local` (demo) atau `r2` |
+   | `MEDIA_ROOT` | `/tmp/sigap-media` |
+   | `ALLOWED_ORIGINS` | URL frontend, tanpa slash di akhir |
+
+5. Klik **Deploy**. Vercel memasang `requirements.txt` (ringan, tanpa torch).
+6. Migrasi **tidak** dijalankan Vercel (serverless, banyak instance). Jalankan
+   manual dari lokal:
+   `.venv\\Scripts\\python.exe -m alembic upgrade head`
+7. Set `VITE_API_URL=https://<backend-url>` di project frontend (tanpa
+   `/api/v1`), lalu masukkan URL frontend ke `ALLOWED_ORIGINS`.
+
+### Opsi B — Render (Docker, untuk NER asli)
+
+1. Buat bucket Cloudflare R2 `sigap-media` + API token Object Read & Write.
+   R2 free tier menyediakan 10 GB-bulan; tidak perlu langganan berbayar.
+2. Hubungkan repo ini ke Render sebagai Docker Web Service. Render membaca
+   `render.yaml`; health check di `/healthz`.
+3. Isi `DATABASE_URL`, `ALLOWED_ORIGINS`, dan kredensial R2 sebagai
+   environment variables di Render. Jangan pernah commit nilai rahasia.
+4. `alembic upgrade head` dijalankan otomatis saat container start.
+5. Deploy frontend ke Cloudflare Pages dan set `VITE_API_URL` ke URL Render.
+   Masukkan URL Pages ke `ALLOWED_ORIGINS`.
+
+### Batasan deployment
+
+- **Vercel Hobby tidak bisa menjalankan NER asli.** Checkpoint 506 MB +
+  torch melampaui batas bundle 500 MB. Pakai `NER_BACKEND=fake` di Vercel,
+  atau hosting lain (Render/VPS) untuk model sungguhan.
+- Vercel Functions berjalan serverless: cold start boleh beberapa detik.
+- Render Free tidur setelah idle; request pertama bisa lambat.
+- NER BERT-CRF memakai sekitar 282 MiB setelah model dimuat secara lokal.
+  Puncak saat loading belum terukur; jika Render Free OOM, set
+  `NER_BACKEND=fake` atau pilih hosting ber-RAM lebih besar.
+- Untuk fase awal `STORAGE_BACKEND=local` agar API bisa diverifikasi tanpa
+  menunggu R2. Setelah R2 siap, ganti ke `r2`. File dari local hilang bila
+  container di-restart.
+- Password default seed adalah demo; ganti sebelum production. Jangan ubah
+  tanpa persetujuan pemilik akun.
 
 ## Struktur kode
 

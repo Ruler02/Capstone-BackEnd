@@ -1,0 +1,7 @@
+# Dependency khusus development dan test.
+#
+# Tidak ikut dipasang di image produksi (Docker/Render/Vercel) supaya image
+# lebih kecil dan attack surface lebih kecil.
+-r requirements.txt
+
+pytest==9.1.1

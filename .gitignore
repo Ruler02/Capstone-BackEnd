@@ -1,6 +1,10 @@
 .env
 # Kredensial Neon untuk pemeriksaan lokal. Jangan pernah di-commit.
 .neon_url
+# Berisi DATABASE_URL Neon (password) — WAJIB diabaikan.
+.env.docker
+.env.*
+!.env.example
 .venv/
 __pycache__/
 *.pyc
@@ -13,3 +17,6 @@ docs/
 *.zip
 _pt.txt
 _pytest_out.txt
+
+# Artefak Vercel CLI.
+.vercel/
