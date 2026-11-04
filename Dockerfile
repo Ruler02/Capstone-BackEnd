@@ -7,6 +7,7 @@ WORKDIR /srv/app
 
 # Lapisan dependency dipisah agar perubahan kode tidak memicu install ulang.
 COPY requirements.txt .
+COPY requirements-ml.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY alembic.ini .
