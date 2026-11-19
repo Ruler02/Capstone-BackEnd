@@ -13,3 +13,5 @@
 # terhadap checkpoint BERT-CRF (label BIO + CRF decode).
 transformers==5.20.2
 torch==2.14.1+cpu
+onnx==1.23.2
+onnxscript==0.7.2

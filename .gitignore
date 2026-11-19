@@ -20,3 +20,4 @@ _pytest_out.txt
 
 # Artefak Vercel CLI.
 .vercel/
+onnx/

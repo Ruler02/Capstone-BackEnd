@@ -1,0 +1,274 @@
+{
+  "_catatan": [
+    "Set evaluasi NER Bahasa Indonesia untuk model BERT-CRF tim.",
+    "",
+    "ANOTASI INI DISUSUN KAMAN untuk mengukur dampak kuantisasi int8 terhadap",
+    "baseline fp32. Set ini BUKAN test set asli tim: repo tidak pernah",
+    "menyimpan data anotasi span. `app/seed_demo_lengkap.py` hanya menyimpan",
+    "metadata laporan (nama pelapor, jenis bencana) yang TIDAK muncul literal",
+    "di teks ringkasannya, jadi tidak bisa dipakai sebagai anotasi span.",
+    "",
+    "Dengan demikian F1 dari set ini adalah ukuran internal perbandingan",
+    "backend, BUKAN klaim akurasi resmi model terhadap data tim.",
+    "",
+    "Format: entitas ditulis sebagai teksnya; offset karakter dihitung saat",
+    "evaluasi dengan `str.find`, jadi tiap nilai harus muncul PERSIS di teks.",
+    "Kalimat tanpa entitas disertakan supaya false positive model ikut terukur."
+  ],
+  "sentences": [
+    {
+      "id": "ev-01",
+      "text": "Banjir besar melanda Jalan Kenjeran, Surabaya pada 21 Oktober 2026.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Banjir besar"
+        },
+        {
+          "type": "Location",
+          "text": "Jalan Kenjeran"
+        },
+        {
+          "type": "Location",
+          "text": "Surabaya"
+        },
+        {
+          "type": "Date",
+          "text": "21 Oktober 2026"
+        }
+      ]
+    },
+    {
+      "id": "ev-02",
+      "text": "Rina Wijaya melaporkan tiga rumah terendam sejak pagi.",
+      "entities": [
+        {
+          "type": "Person",
+          "text": "Rina Wijaya"
+        }
+      ]
+    },
+    {
+      "id": "ev-03",
+      "text": "Gempa bumi magnitudo 5,1 dirasakan kuat oleh warga Kota Probolinggo.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Gempa bumi"
+        },
+        {
+          "type": "Location",
+          "text": "Kota Probolinggo"
+        }
+      ]
+    },
+    {
+      "id": "ev-04",
+      "text": "Pohon tumbang menutup jalan raya menuju Pujon sejak dini hari.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Pohon tumbang"
+        },
+        {
+          "type": "Location",
+          "text": "Pujon"
+        },
+        {
+          "type": "Date",
+          "text": "dini hari"
+        }
+      ]
+    },
+    {
+      "id": "ev-05",
+      "text": "Banjir bandang di Kali Lamongan merendam puluhan rumah warga.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Banjir bandang"
+        },
+        {
+          "type": "Location",
+          "text": "Kali Lamongan"
+        }
+      ]
+    },
+    {
+      "id": "ev-06",
+      "text": "Tanah bergerak di lereng Gunung Arjuno membuat rumah warga retak.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Tanah bergerak"
+        },
+        {
+          "type": "Location",
+          "text": "Gunung Arjuno"
+        }
+      ]
+    },
+    {
+      "id": "ev-07",
+      "text": "Karhutla meluas di kawasan Pakal sehingga asap menyelimuti Desa Wonokromo.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Karhutla"
+        },
+        {
+          "type": "Location",
+          "text": "Pakal"
+        },
+        {
+          "type": "Location",
+          "text": "Wonokromo"
+        }
+      ]
+    },
+    {
+      "id": "ev-08",
+      "text": "Gelombang tinggi setinggi empat meter menghantam pesisir Pacitan.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Gelombang tinggi"
+        },
+        {
+          "type": "Location",
+          "text": "Pacitan"
+        }
+      ]
+    },
+    {
+      "id": "ev-09",
+      "text": "Kenaikan air laut membasahi pemukiman warga di Kabupaten Tuban.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Kenaikan air laut"
+        },
+        {
+          "type": "Location",
+          "text": "Kabupaten Tuban"
+        }
+      ]
+    },
+    {
+      "id": "ev-10",
+      "text": "Longsor menutup jalan penghubung antardesa di wilayah Ngawi.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Longsor"
+        },
+        {
+          "type": "Location",
+          "text": "Ngawi"
+        }
+      ]
+    },
+    {
+      "id": "ev-11",
+      "text": "Banjir setinggi lutut menggenangi Jalan Ahmad Yani, Perak.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Banjir"
+        },
+        {
+          "type": "Location",
+          "text": "Jalan Ahmad Yani"
+        },
+        {
+          "type": "Location",
+          "text": "Perak"
+        }
+      ]
+    },
+    {
+      "id": "ev-12",
+      "text": "Jalan utama desa masih tergenang air pada pukul dua belas malam.",
+      "entities": []
+    },
+    {
+      "id": "ev-13",
+      "text": "Gempa bumi dirasakan warga Kota Batu pada 12 November 2026.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Gempa bumi"
+        },
+        {
+          "type": "Location",
+          "text": "Kota Batu"
+        },
+        {
+          "type": "Date",
+          "text": "12 November 2026"
+        }
+      ]
+    },
+    {
+      "id": "ev-14",
+      "text": "Hujan deras menyebabkan banjir di Jalan Kaliurang, Sleman.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "banjir"
+        },
+        {
+          "type": "Location",
+          "text": "Jalan Kaliurang"
+        },
+        {
+          "type": "Location",
+          "text": "Sleman"
+        }
+      ]
+    },
+    {
+      "id": "ev-15",
+      "text": "Warga diminta menunggu informasi dari petugas lapangan.",
+      "entities": []
+    },
+    {
+      "id": "ev-16",
+      "text": "Kebakaran hutan meluas di Gunung Lawu, Wonogiri.",
+      "entities": [
+        {
+          "type": "Disaster",
+          "text": "Kebakaran hutan"
+        },
+        {
+          "type": "Location",
+          "text": "Gunung Lawu"
+        },
+        {
+          "type": "Location",
+          "text": "Wonogiri"
+        }
+      ]
+    },
+    {
+      "id": "ev-17",
+      "text": "Pemasangan rambu peringatan dilakukan di titik rawan.",
+      "entities": []
+    },
+    {
+      "id": "ev-18",
+      "text": "Tim evakuasi telah menyiagakan personel dan tenda.",
+      "entities": []
+    },
+    {
+      "id": "ev-19",
+      "text": "Material bantuan sudah dibagikan kepada pengungsi.",
+      "entities": []
+    },
+    {
+      "id": "ev-20",
+      "text": "Pemeriksaan bangunan dilakukan pada bangunan yang rusak berat.",
+      "entities": []
+    }
+  ]
+}

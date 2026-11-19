@@ -129,3 +129,22 @@ def test_engine_diangkat_ulang_dari_cache():
     pertama = build_ner(settings)
     kedua = build_ner(settings)
     assert pertama is kedua
+    assert ("transformers", str(MODEL_PATH)) in _ENGINE_CACHE
+
+
+ONNX_PATH = Path(__file__).resolve().parents[1] / "onnx"
+HAS_ONNX = (ONNX_PATH / "ner_bert_crf_int8.onnx").exists()
+
+
+def test_backend_onnx_wajib_punya_path_model():
+    settings = Settings(_env_file=None, ner_backend="onnx", ner_model_path="")
+    with pytest.raises(ValueError, match="NER_MODEL_PATH"):
+        build_ner(settings)
+
+
+@pytest.mark.skipif(not HAS_ONNX, reason="folder onnx belum diekspor")
+def test_backend_onnx_dapat_inferensi():
+    settings = Settings(_env_file=None, ner_backend="onnx", ner_model_path=str(ONNX_PATH))
+    engine = build_ner(settings)
+    hasil = engine.extract("Banjir di Surabaya kemarin.")
+    assert hasil
