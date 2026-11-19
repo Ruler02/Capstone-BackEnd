@@ -1,12 +1,13 @@
 """Endpoint Admin sesuai flowchart verifikasi, eskalasi, dan penutupan."""
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import get_db
 from app.core.deps import require_role
-from app.models.entitas import EntitasNer
+from app.models.entitas import SUMBER_MANUAL, EntitasNer
 from app.models.kasus import Kasus
 from app.models.laporan import Laporan
 from app.models.penugasan import Penugasan
@@ -24,7 +25,10 @@ from app.schemas.admin import (
 )
 from app.schemas.laporan import EntityOut
 from app.services.closure import verify_closure
+from app.services.ner import normalisasi_tipe_entitas
 from app.services.pipeline import run_pipeline
+from app.services.period import awal_periode_utc_naive
+from app.services.report_export import build_rekap_workbook
 from app.services.summary import bencana_dan_lokasi
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -38,6 +42,7 @@ def _entity_out(entity: EntitasNer) -> EntityOut:
         nilai_teks=entity.nilai_teks,
         latitude=entity.latitude,
         longitude=entity.longitude,
+        sumber=entity.sumber,
     )
 
 
@@ -65,9 +70,28 @@ def list_reports(status: str | None = None, db: Session = Depends(get_db)):
                 bencana=bencana,
                 lokasi=lokasi,
                 phone_pelapor=r.phone_pelapor,
+                nama_pelapor=r.nama_pelapor,
             )
         )
     return summaries
+
+
+
+@router.get("/reports/export", dependencies=[admin_only])
+def export_reports(
+    periode: str = "semua",
+    db: Session = Depends(get_db),
+):
+    if periode != "semua" and awal_periode_utc_naive(periode) is None:
+        raise HTTPException(400, detail="Parameter periode tidak valid")
+    buf, _ = build_rekap_workbook(db, periode=periode)
+    nama = "rekap-laporan-" + periode + ".xlsx"
+    disposition = 'attachment; filename="' + nama + '"'
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": disposition},
+    )
 
 
 @router.get("/reports/{id_laporan}", response_model=AdminReportDetail, dependencies=[admin_only])
@@ -84,6 +108,7 @@ def get_report(id_laporan: str, db: Session = Depends(get_db)):
         cuplikan=(report.konten_teks or "")[:160],
         konten_teks=report.konten_teks,
         phone_pelapor=report.phone_pelapor,
+        nama_pelapor=report.nama_pelapor,
         pesan_gagal=report.pesan_gagal,
         entitas=[_entity_out(e) for e in report.entitas],
     )
@@ -95,22 +120,68 @@ def edit_report(
     body: ReportPatch,
     db: Session = Depends(get_db),
 ):
+    """Edit manual atas laporan: teks, identitas pelapor, dan entitas.
+
+    Daftar `body.entitas` diperlakukan sebagai kondisi akhir. Entitas yang
+    tidak ada di daftar dihapus, entitas lama diperbarui, dan entitas dengan
+    `id_entitas` null ditambahkan sebagai entitas baru. Tipe entitas bebas;
+    Admin boleh memakai tipe di luar Date/Location/Disaster.
+    """
     report = db.get(Laporan, id_laporan)
     if report is None:
         raise HTTPException(404, detail="Laporan tidak ditemukan")
     if body.konten_teks is not None:
         report.konten_teks = body.konten_teks
+    if body.nama_pelapor is not None:
+        report.nama_pelapor = body.nama_pelapor.strip() or None
+    if body.phone_pelapor is not None:
+        report.phone_pelapor = body.phone_pelapor.strip() or None
+
     if body.entitas is not None:
-        allowed = {"Date", "Location", "Disaster"}
-        if any(entity.jenis_entitas not in allowed for entity in body.entitas):
-            raise HTTPException(400, detail="Edit hanya boleh untuk Date, Location, Disaster")
+        entitas_lama = db.scalars(
+            select(EntitasNer).where(EntitasNer.id_laporan == id_laporan)
+        ).all()
+        peta_lama = {e.id_entitas: e for e in entitas_lama}
+
+        id_tersimpan = set()
         for incoming in body.entitas:
-            existing = db.get(EntitasNer, incoming.id_entitas)
-            if existing is None or existing.id_laporan != id_laporan:
-                raise HTTPException(404, detail="Entitas tidak ditemukan di laporan ini")
-            existing.nilai_teks = incoming.nilai_teks
+            jenis = normalisasi_tipe_entitas(incoming.jenis_entitas)
+            if not jenis:
+                raise HTTPException(400, detail="Tipe entitas tidak boleh kosong")
+            nilai = (incoming.nilai_teks or "").strip()
+
+            if incoming.id_entitas is None:
+                entitas = EntitasNer(
+                    id_laporan=id_laporan,
+                    jenis_entitas=jenis,
+                    nilai_teks=nilai,
+                    latitude=incoming.latitude,
+                    longitude=incoming.longitude,
+                    sumber=SUMBER_MANUAL,
+                )
+                db.add(entitas)
+                db.flush()
+                id_tersimpan.add(entitas.id_entitas)
+                continue
+
+            existing = peta_lama.get(incoming.id_entitas)
+            if existing is None:
+                raise HTTPException(
+                    404, detail="Entitas tidak ditemukan di laporan ini"
+                )
+            existing.jenis_entitas = jenis
+            existing.nilai_teks = nilai
             existing.latitude = incoming.latitude
             existing.longitude = incoming.longitude
+            # Entitas yang disentuh Admin dianggap sudah dikoreksi manusia.
+            existing.sumber = SUMBER_MANUAL
+            id_tersimpan.add(existing.id_entitas)
+
+        # Entitas yang tidak lagi ada di daftar dihapus.
+        for entitas in entitas_lama:
+            if entitas.id_entitas not in id_tersimpan:
+                db.delete(entitas)
+
     db.commit()
     return get_report(id_laporan, db)
 
@@ -122,15 +193,34 @@ def verify_report(
     admin: User = Depends(require_role("admin")),
     db: Session = Depends(get_db),
 ):
+    """Verifikasi laporan.
+
+    Kelengkapan entitas NER tidak menentukan validitas — yang menentukan
+    adalah keputusan Admin. Laporan tanpa lokasi tetap boleh diverifikasi;
+    pemanggil diberi peringatan lewat `peringatan`.
+    """
     report = db.get(Laporan, id_laporan)
     if report is None:
         raise HTTPException(404, detail="Laporan tidak ditemukan")
-    if report.status_verifikasi != "menunggu_verifikasi":
+    if report.status_verifikasi not in ("menunggu_verifikasi", "perlu_review"):
         raise HTTPException(409, detail="Laporan sudah diproses sebelumnya")
     report.status_verifikasi = "terverifikasi" if body.keputusan == "verified" else "ditolak"
     report.id_admin_verifikator = admin.id_user
     db.commit()
-    return {"id_laporan": id_laporan, "status_verifikasi": report.status_verifikasi}
+
+    peringatan = None
+    if body.keputusan == "verified":
+        _, lokasi = bencana_dan_lokasi(list(report.entitas))
+        if not lokasi:
+            peringatan = (
+                "Laporan diverifikasi tanpa lokasi. Lokasi wajib diisi sebelum "
+                "lapisan eskalasi ke Kasus."
+            )
+    return {
+        "id_laporan": id_laporan,
+        "status_verifikasi": report.status_verifikasi,
+        "peringatan": peringatan,
+    }
 
 
 @router.post("/reports/{id_laporan}/reprocess", dependencies=[admin_only])
@@ -209,6 +299,20 @@ def escalate_case(
         raise HTTPException(409, detail="Hanya laporan terverifikasi yang dapat dieskalasi")
     if report.kasus is not None:
         raise HTTPException(409, detail="Laporan sudah menjadi kasus")
+
+    # Eskalasi boleh mewajibkan lokasi: tim FEMA perlu titik acuan untuk
+    # bergerak. Verifikasi tetap boleh tanpa lokasi, tapi tidak bisa naik
+    # ke Kasus.
+    _, lokasi = bencana_dan_lokasi(list(report.entitas))
+    if not lokasi:
+        raise HTTPException(
+            400,
+            detail=(
+                "Lokasi belum diisi. Lengkapi lokasi laporan sebelum "
+                "dieskalasi menjadi kasus."
+            ),
+        )
+
     case = Kasus(
         id_laporan=report.id_laporan,
         tingkat_urgensi=body.tingkat_urgensi,

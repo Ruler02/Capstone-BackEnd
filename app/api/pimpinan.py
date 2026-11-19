@@ -1,6 +1,7 @@
 """Endpoint Pimpinan: dashboard monitoring, penugasan, pantau progres."""
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -23,6 +24,7 @@ from app.schemas.pimpinan import (
     UnitProgress,
 )
 from app.services.period import awal_periode_utc_naive
+from app.services.report_export import build_rekap_workbook
 from app.services.summary import bencana_dan_lokasi
 
 router = APIRouter(prefix="/api/v1/pimpinan", tags=["pimpinan"])
@@ -130,6 +132,24 @@ def dashboard(
         rekap_bulanan=[{"bulan": bulan, "jumlah": jumlah} for bulan, jumlah in per_month],
         laporan_terkini=laporan_terkini,
         kasus_terkini=kasus_terkini,
+    )
+
+
+
+@router.get("/reports/export", dependencies=[pimpinan_only])
+def export_reports(
+    periode: str = "semua",
+    db: Session = Depends(get_db),
+):
+    if periode != "semua" and awal_periode_utc_naive(periode) is None:
+        raise HTTPException(400, detail="Parameter periode tidak valid")
+    buf, _ = build_rekap_workbook(db, periode=periode)
+    nama = "rekap-laporan-" + periode + ".xlsx"
+    disposition = 'attachment; filename="' + nama + '"'
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": disposition},
     )
 
 
