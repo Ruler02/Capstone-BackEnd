@@ -128,3 +128,62 @@ def test_bpbd_field_report_requires_photo_for_completed(
         data={"deskripsi": "Selesai", "status_saat_update": "completed"},
     )
     assert response.status_code == 400
+
+
+def test_bpbd_field_report_simpan_lokasi_manual(
+    client, db_session, pimpinan_user, bpbd_user
+):
+    """Lokasi kejadian boleh diisi manual dan ikut tersimpan."""
+    case = _seed_case(db_session, pimpinan_user.id_user)
+    task = Penugasan(id_kasus=case.id_kasus, id_pimpinan=pimpinan_user.id_user, instruksi="X")
+    db_session.add(task)
+    db_session.flush()
+    db_session.add(PenugasanUnit(id_penugasan=task.id_penugasan, id_bpbd=bpbd_user.id_user))
+    db_session.commit()
+
+    response = client.post(
+        f"/api/v1/bpbd/tasks/{task.id_penugasan}/field-reports",
+        headers=auth_header(client, bpbd_user.email),
+        data={
+            "deskripsi": "Tim sudah di lokasi",
+            "status_saat_update": "on_progress",
+            "lokasi": "Jl. Raya Gudo, Liheng",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["lokasi"] == "Jl. Raya Gudo, Liheng"
+
+    # Nilai kosong harus menjadi null, bukan string kosong.
+    kosong = client.post(
+        f"/api/v1/bpbd/tasks/{task.id_penugasan}/field-reports",
+        headers=auth_header(client, bpbd_user.email),
+        data={
+            "deskripsi": "Belum ada info lokasi",
+            "status_saat_update": "on_progress",
+            "lokasi": "   ",
+        },
+    )
+    assert kosong.status_code == 200
+    assert kosong.json()["lokasi"] is None
+
+
+def test_bpbd_field_report_tolak_lokasi_terlalu_panjang(
+    client, db_session, pimpinan_user, bpbd_user
+):
+    case = _seed_case(db_session, pimpinan_user.id_user)
+    task = Penugasan(id_kasus=case.id_kasus, id_pimpinan=pimpinan_user.id_user, instruksi="X")
+    db_session.add(task)
+    db_session.flush()
+    db_session.add(PenugasanUnit(id_penugasan=task.id_penugasan, id_bpbd=bpbd_user.id_user))
+    db_session.commit()
+
+    response = client.post(
+        f"/api/v1/bpbd/tasks/{task.id_penugasan}/field-reports",
+        headers=auth_header(client, bpbd_user.email),
+        data={
+            "deskripsi": "Lokasi terlalu panjang",
+            "status_saat_update": "on_progress",
+            "lokasi": "x" * 201,
+        },
+    )
+    assert response.status_code == 400

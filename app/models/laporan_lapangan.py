@@ -22,5 +22,8 @@ class LaporanLapangan(Base):
     foto_path: Mapped[str | None] = mapped_column(String(500), default=None)
     status_saat_update: Mapped[str] = mapped_column(String(20))
     waktu_update: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Lokasi kejadian hasil pengamatan lapangan Tim FEMA. Entitas Location
+    # dari NER sering kosong, jadi nilai ini diisi manual di form laporan.
+    lokasi: Mapped[str | None] = mapped_column(String(200), default=None)
 
     penugasan = relationship("Penugasan", back_populates="laporan_lapangan")

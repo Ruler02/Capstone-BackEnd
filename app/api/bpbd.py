@@ -86,6 +86,7 @@ def get_task(
                 foto_path=r.foto_path,
                 status_saat_update=r.status_saat_update,
                 waktu_update=r.waktu_update,
+                lokasi=r.lokasi,
             )
             for r in reports
         ],
@@ -121,6 +122,7 @@ async def create_field_report(
     id_penugasan: int,
     deskripsi: str = Form(...),
     status_saat_update: str = Form(...),
+    lokasi: str | None = Form(default=None),
     foto_file: UploadFile | None = File(default=None),
     user: User = Depends(require_role("bpbd")),
     db: Session = Depends(get_db),
@@ -130,6 +132,12 @@ async def create_field_report(
         raise HTTPException(400, detail="Status laporan lapangan tidak valid")
     if status_saat_update == "completed" and foto_file is None:
         raise HTTPException(400, detail="Bukti foto wajib saat status completed")
+
+    # Lokasi kejadian hasil pengamatan lapangan. Nilai ini opsional karena
+    # tim lapangan bisa belum sampai di titik kejadian saat melapor.
+    lokasi_bersih = (lokasi or "").strip() or None
+    if lokasi_bersih and len(lokasi_bersih) > 200:
+        raise HTTPException(400, detail="Lokasi kejadian maksimal 200 karakter")
 
     photo_path = None
     if foto_file is not None:
@@ -147,6 +155,7 @@ async def create_field_report(
         deskripsi=deskripsi,
         foto_path=photo_path,
         status_saat_update=status_saat_update,
+        lokasi=lokasi_bersih,
     )
     db.add(report)
     db.commit()

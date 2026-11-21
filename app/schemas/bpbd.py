@@ -27,6 +27,7 @@ class FieldReportOut(BaseModel):
     foto_path: str | None
     status_saat_update: str
     waktu_update: datetime
+    lokasi: str | None = None
 
 
 class TaskDetail(BpbdTaskOut):

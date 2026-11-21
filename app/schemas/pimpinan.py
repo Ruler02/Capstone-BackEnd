@@ -34,6 +34,7 @@ class FieldReportOut(BaseModel):
     deskripsi: str
     status_saat_update: str
     waktu_update: datetime
+    lokasi: str | None = None
 
 
 class TaskProgress(BaseModel):

@@ -272,6 +272,7 @@ def progress(db: Session = Depends(get_db)) -> list[TaskProgress]:
                         deskripsi=r.deskripsi,
                         status_saat_update=r.status_saat_update,
                         waktu_update=r.waktu_update,
+                        lokasi=r.lokasi,
                     )
                     for r in sorted(task.laporan_lapangan, key=lambda x: x.waktu_update)
                 ],
