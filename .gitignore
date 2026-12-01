@@ -20,4 +20,6 @@ _pytest_out.txt
 
 # Artefak Vercel CLI.
 .vercel/
-onnx/
+# Isi berat ONNX tidak di-commit; folder tetap ada lewat .gitkeep (COPY Docker).
+onnx/*
+!onnx/.gitkeep

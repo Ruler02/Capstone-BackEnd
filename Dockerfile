@@ -31,24 +31,23 @@ COPY app ./app
 ARG HF_MODEL_REPO=Kharas1130/sigap-ner-model
 ARG HF_MODEL_TOKEN=
 
-# Folder selalu ada (berisi .gitkeep di repo) agar COPY tidak gagal.
+# Folder selalu ada di git (onnx/.gitkeep) agar COPY tidak gagal di Railway.
 COPY onnx /tmp/onnx_seed
+COPY scripts/download_ner_hf.py /tmp/download_ner_hf.py
 RUN set -e; \
     mkdir -p /srv/app/onnx; \
     if [ -f /tmp/onnx_seed/ner_bert_crf_int8.onnx ]; then \
         echo "[ner] memakai aset dari konteks build"; \
         cp -f /tmp/onnx_seed/*.onnx /tmp/onnx_seed/*.json /srv/app/onnx/; \
-    elif [ -n "$HF_MODEL_TOKEN" ]; then \
-        echo "[ner] mengunduh aset dari HF Hub: $HF_MODEL_REPO"; \
+    elif [ -n "${HF_MODEL_TOKEN}" ]; then \
+        echo "[ner] mengunduh aset dari HF Hub: ${HF_MODEL_REPO}"; \
         pip install --no-cache-dir "huggingface_hub==1.27.0"; \
-        python -c "from huggingface_hub import snapshot_download; \
-snapshot_download(repo_id='$HF_MODEL_REPO', repo_type='model', \
-local_dir='/srv/app/onnx', token='$HF_MODEL_TOKEN', \
-allow_patterns=['ner_bert_crf_int8.onnx','*.json'])"; \
+        export HF_MODEL_REPO="${HF_MODEL_REPO}" HF_MODEL_TOKEN="${HF_MODEL_TOKEN}"; \
+        python /tmp/download_ner_hf.py; \
     else \
         echo "[ner] PERINGATAN: aset NER tidak tersedia, gunakan NER_BACKEND=fake"; \
     fi; \
-    rm -rf /tmp/onnx_seed; \
+    rm -rf /tmp/onnx_seed /tmp/download_ner_hf.py; \
     du -sh /srv/app/onnx || true; \
     ls -la /srv/app/onnx
 
