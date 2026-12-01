@@ -1,6 +1,76 @@
 # Rencana Deployment SIGAP — Jalur B3 (Hybrid)
 
-Tanggal: 2026-10-19
+## Jalur produksi aktif — Des 2026 (HF Static + Railway + Neon)
+
+| Komponen | Layanan |
+|---|---|
+| Frontend | [HF Static Space](https://huggingface.co/docs/hub/spaces-sdks-static) (gratis) |
+| Backend API | [Railway](https://railway.com) Trial — Docker, 1 GB RAM |
+| Database | Neon PostgreSQL (pooled, `postgresql+psycopg://`) |
+| NER | **ONNX int8** (`NER_BACKEND=onnx`) — tanpa torch di image |
+| Model NER | Repo privat [`Kharas1130/sigap-ner-model`](https://huggingface.co/Kharas1130/sigap-ner-model) |
+| File | `STORAGE_BACKEND=local` dulu (foto hilang saat redeploy) |
+
+**Kenapa bukan HF Docker Space:** akun gratis tidak bisa menjalankan Docker/Gradio
+Space (butuh PRO). Backend FastAPI tetap di Railway; frontend hanya file
+statis di HF.
+
+### Model NER (sudah diunggah ke HF)
+
+1. Lokal: `scripts/export_ner_onnx.py` → folder `onnx/` (int8 ~119 MB).
+2. Unggah: `sh scripts/upload_ner_onnx_hf.sh` (atau `hf upload` per berkas).
+3. Railway build: set **build secret** `HF_MODEL_TOKEN` (token HF dengan akses
+   baca repo privat) dan opsional `HF_MODEL_REPO=Kharas1130/sigap-ner-model`.
+   Jika `onnx/ner_bert_crf_int8.onnx` ada di konteks build, unduhan HF dilewati.
+
+### Railway (backend)
+
+1. Hubungkan repo `Capstone-BackEnd`, builder **Dockerfile** (`railway.json`).
+2. Variabel runtime:
+
+| Key | Nilai |
+|---|---|
+| `DATABASE_URL` | Neon pooled + `+psycopg` + `?sslmode=require` |
+| `SECRET_KEY` | acak ≥32 karakter |
+| `APP_ENV` | `production` |
+| `NER_BACKEND` | `onnx` |
+| `NER_MODEL_PATH` | `/srv/app/onnx` |
+| `ASR_BACKEND` / `GEOCODER_BACKEND` | `fake` |
+| `STORAGE_BACKEND` / `MEDIA_ROOT` | `local` / `/srv/app/media` |
+| `ALLOWED_ORIGINS` | URL HF Space frontend, tanpa slash akhir |
+
+3. Build secret: `HF_MODEL_TOKEN` (wajib bila model tidak disalin lewat git).
+4. Setelah deploy: `GET /healthz` → `{"status":"ok"}`; migrasi jalan otomatis
+   di `CMD` container.
+
+**RAM terukur lokal (Docker):** ~312 MiB setelah model NER ONNX termuat — muat
+Trial 1 GB.
+
+### HF Static (frontend)
+
+Repo frontend: `SIGAP WEB/SIGAP WEB`.
+
+```bash
+export VITE_API_URL=https://<nama-service>.up.railway.app
+sh scripts/build-prod.sh
+```
+
+Buat Space `Kharas1130/sigap-web`, SDK **static**, unggah isi `dist/` + lihat
+`hf-space/README.md` untuk header YAML. Set `ALLOWED_ORIGINS` di Railway ke
+`https://kharas1130-sigap-web.hf.space` (sesuaikan slug Space).
+
+### Verifikasi singkat
+
+- Lapor teks publik → `status_proses: selesai`, entitas `sumber: ner`.
+- Login admin → ekspor Excel 200.
+
+---
+
+Tanggal dokumen asli: 2026-10-19. Bagian di bawah ini menyimpan catatan jalur
+Cloudflare Pages + Render (arsitektur lama); angka NER/transformers di sana
+**sudah diganti** oleh ONNX di jalur HF+Railway di atas.
+
+Tanggal pembaruan jalur HF+Railway: 2026-12-01
 
 ## Keputusan yang sudah disepakati
 
@@ -194,8 +264,8 @@ Urutan pemeriksaan setelah semua tahap selesai:
 3. Login `admin@sigap.id` → dashboard termuat dari Neon
 4. Kirim laporan teks dari halaman pelapor → status `selesai`
 5. Verifikasi laporan di admin → eskalasi kasus
-6. Pimpinan buat penugasan → BPBD muncul di daftar tugas
-7. BPBD update status + upload foto → file masuk ke R2 bucket
+6. Pimpinan buat penugasan → tim daerah muncul di daftar tugas
+7. Tim daerah memperbarui status + upload foto → file masuk ke R2 bucket
 8. Cek `GET /api/v1/public/map/incidents` → titik peta muncul
 
 Untuk peta Leaflet, tile OpenStreetMap butuh internet — bukan bagian
