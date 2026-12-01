@@ -16,10 +16,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY alembic.ini .
 COPY alembic ./alembic
 COPY app ./app
+COPY scripts/docker_entrypoint.sh /usr/local/bin/docker_entrypoint.sh
+RUN chmod +x /usr/local/bin/docker_entrypoint.sh
 
 # ---------------------------------------------------------------------------
 # Aset NER: folder `onnx/` berisi model int8 (~119 MB), tokenizer, bobot CRF,
-# dan label2id. Folder ini TIDAK di-commit ke git.
+# dan label2id. Hanya `onnx/.gitkeep` di git; berkas model di HF atau build context.
 #
 # Sumber aset, berurutan:
 #   1. Konteks build  — bila `onnx/` ada di disk saat `docker build`.
@@ -55,4 +57,4 @@ RUN set -e; \
 EXPOSE 7860
 
 # Migrasi idempoten: aman dijalankan ulang setiap container start.
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]
+CMD ["/usr/local/bin/docker_entrypoint.sh"]
