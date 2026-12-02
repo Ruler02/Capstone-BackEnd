@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from app.schemas.laporan import EntityOut
+from app.schemas.laporan import EntityIn, EntityOut
 
 
 class AdminReportSummary(BaseModel):
@@ -17,6 +17,7 @@ class AdminReportSummary(BaseModel):
     bencana: str = ""
     lokasi: str = ""
     phone_pelapor: str | None = None
+    nama_pelapor: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -24,16 +25,24 @@ class AdminReportSummary(BaseModel):
 class AdminReportDetail(AdminReportSummary):
     konten_teks: str | None
     phone_pelapor: str | None
+    nama_pelapor: str | None
     pesan_gagal: str | None
     entitas: list[EntityOut]
 
 
 class ReportPatch(BaseModel):
+    """Perubahan manual atas laporan.
+
+    `entitas` adalah daftar lengkap entitas setelah edit. Entitas yang tidak
+    lagi ada di daftar dihapus. Entitas dengan `id_entitas` null adalah entitas
+    baru. Tipe entitas bebas — tidak dibatasi Date/Location/Disaster — karena
+    Admin boleh menambah tipe baru.
+    """
+
     konten_teks: str | None = None
-    entitas: list[EntityOut] | None = Field(
-        default=None,
-        description="Edit hanya diizinkan untuk Date, Location, Disaster",
-    )
+    nama_pelapor: str | None = None
+    phone_pelapor: str | None = None
+    entitas: list[EntityIn] | None = None
 
 
 class VerifyDecision(BaseModel):

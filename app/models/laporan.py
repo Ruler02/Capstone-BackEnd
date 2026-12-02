@@ -27,6 +27,7 @@ class Laporan(Base):
     )
 
     phone_pelapor: Mapped[str | None] = mapped_column(String(30), default=None)
+    nama_pelapor: Mapped[str | None] = mapped_column(String(120), default=None)
     status_proses: Mapped[str] = mapped_column(String(20), default="diproses")
     pesan_gagal: Mapped[str | None] = mapped_column(Text, default=None)
 
